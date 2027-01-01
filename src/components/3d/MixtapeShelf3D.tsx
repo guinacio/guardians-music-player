@@ -1,33 +1,10 @@
-import React, { useMemo, useRef } from 'react';
-import { usePlayerStore, Mixtape } from '../../store/usePlayerStore';
+import React, { useMemo, useRef, useEffect } from 'react';
+import { usePlayerStore } from '../../store/usePlayerStore';
 import { Cassette } from './Cassette';
 import { TapeWheel } from './TapeWheel';
-// @ts-ignore
-import hookedOnAFeeling from '../../assets/hooked_on_a_feeling.mp3';
-// @ts-ignore
-import mrBlueSky from '../../assets/mr_blue_sky.mp3';
-import { Text, useScroll } from '@react-three/drei';
-import { CanvasTexture, Group } from 'three';
+import { useScroll } from '@react-three/drei';
+import { CanvasTexture, Group, SRGBColorSpace } from 'three';
 import { useThree, useFrame } from '@react-three/fiber';
-
-const MOCK_MIXTAPES: Mixtape[] = [
-    {
-        id: '1',
-        title: 'Awesome Mix Vol. 1',
-        color: '#e07a5f',
-        tracks: [
-            { id: 't1', title: 'Hooked on a Feeling', artist: 'Blue Swede', duration: 172, url: hookedOnAFeeling },
-        ]
-    },
-    {
-        id: '2',
-        title: 'Awesome Mix Vol. 2',
-        color: '#3d5a80',
-        tracks: [
-            { id: 't3', title: 'Mr. Blue Sky', artist: 'Electric Light Orchestra', duration: 303, url: mrBlueSky },
-        ]
-    }
-];
 
 // Create aggressive steel wool brushed metal texture
 const createBrushedMetalTexture = () => {
@@ -88,8 +65,31 @@ const createBrushedMetalTexture = () => {
     return new CanvasTexture(canvas);
 };
 
+// Draw the label locally, so an unavailable remote font cannot take down WebGL.
+const TapeTitle = ({ title }: { title: string }) => {
+    const texture = useMemo(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 768;
+        canvas.height = 128;
+        const ctx = canvas.getContext('2d')!;
+        ctx.font = 'bold 54px monospace';
+        ctx.fillStyle = '#30343a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(title, 384, 64, 730);
+        const map = new CanvasTexture(canvas);
+        map.colorSpace = SRGBColorSpace;
+        return map;
+    }, [title]);
+    useEffect(() => () => texture.dispose(), [texture]);
+    return <mesh position={[0, -1.8, 0.055]}>
+        <planeGeometry args={[3.1, 0.52]} />
+        <meshBasicMaterial map={texture} transparent depthWrite={false} />
+    </mesh>;
+};
+
 export const MixtapeShelf3D: React.FC = () => {
-    const { loadMixtape, currentMixtape, isPlaying } = usePlayerStore();
+    const { loadMixtape, currentMixtape, isPlaying, mixtapes } = usePlayerStore();
     const { viewport } = useThree();
     const isMobile = viewport.width < 8; // Adjust threshold as needed
     const scroll = useScroll();
@@ -97,6 +97,7 @@ export const MixtapeShelf3D: React.FC = () => {
 
     // Create brushed metal texture once
     const metalTexture = useMemo(() => createBrushedMetalTexture(), []);
+    useEffect(() => () => metalTexture.dispose(), [metalTexture]);
 
     useFrame(() => {
         if (isMobile && groupRef.current && scroll) {
@@ -111,7 +112,7 @@ export const MixtapeShelf3D: React.FC = () => {
 
     return (
         <group ref={groupRef}>
-            {MOCK_MIXTAPES.map((tape, index) => {
+            {mixtapes.map((tape, index) => {
                 // Position tapes on left and right sides of the walkman on desktop
                 // On mobile, stack them vertically below the walkman
                 let position: [number, number, number];
@@ -122,7 +123,7 @@ export const MixtapeShelf3D: React.FC = () => {
                     position = [0, -3.5 - (index * 2.8), 0];
                 } else {
                     // Horizontal sides
-                    const xPos = index === 0 ? -4 : 4;
+                    const xPos = index === 0 ? -2.8 : 2.8;
                     position = [xPos, 0, 0];
                 }
 
@@ -176,19 +177,7 @@ export const MixtapeShelf3D: React.FC = () => {
                         </mesh>
 
                         {/* Mixtape title - engraved look on metal */}
-                        <Text
-                            position={[0, -1.8, 0.05]}
-                            fontSize={0.25}
-                            color="#2a2e35"
-                            anchorX="center"
-                            anchorY="middle"
-                            fontWeight="bold"
-                            letterSpacing={0.05}
-                            outlineWidth={0.015}
-                            outlineColor="#d0d5dd"
-                        >
-                            {tape.title}
-                        </Text>
+                        <TapeTitle title={tape.title} />
 
                         {/* Metal corner pins/screws */}
                         <mesh position={[-1.5, -1.5, 0.02]} rotation={[Math.PI / 2, 0, 0]}>

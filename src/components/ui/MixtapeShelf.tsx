@@ -1,31 +1,7 @@
 import React from 'react';
-import { usePlayerStore, Mixtape } from '../../store/usePlayerStore';
-// @ts-ignore
-import hookedOnAFeeling from '../../assets/hooked_on_a_feeling.mp3';
-// @ts-ignore
-import mrBlueSky from '../../assets/mr_blue_sky.mp3';
-
-const MOCK_MIXTAPES: Mixtape[] = [
-    {
-        id: '1',
-        title: 'Awesome Mix Vol. 1',
-        color: '#e07a5f',
-        tracks: [
-            { id: 't1', title: 'Hooked on a Feeling', artist: 'Blue Swede', duration: 172, url: hookedOnAFeeling },
-        ]
-    },
-    {
-        id: '2',
-        title: 'Awesome Mix Vol. 2',
-        color: '#3d5a80',
-        tracks: [
-            { id: 't3', title: 'Mr. Blue Sky', artist: 'Electric Light Orchestra', duration: 303, url: mrBlueSky },
-        ]
-    }
-];
-
+import { usePlayerStore } from '../../store/usePlayerStore';
 export const MixtapeShelf: React.FC = () => {
-    const { loadMixtape, currentMixtape } = usePlayerStore();
+    const { loadMixtape, currentMixtape, mixtapes } = usePlayerStore();
 
     return (
         <div style={{
@@ -37,7 +13,7 @@ export const MixtapeShelf: React.FC = () => {
             gap: '1rem',
             zIndex: 10
         }}>
-            {MOCK_MIXTAPES.map((tape) => (
+            {mixtapes.map((tape) => (
                 <div
                     key={tape.id}
                     onClick={() => loadMixtape(tape)}

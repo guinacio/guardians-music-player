@@ -11,9 +11,9 @@ interface TapeWheelProps {
 export const TapeWheel: React.FC<TapeWheelProps> = ({ position, isPlaying, speed = 1 }) => {
     const wheelRef = useRef<Group>(null);
 
-    useFrame(() => {
+    useFrame((_state, delta) => {
         if (wheelRef.current && isPlaying) {
-            wheelRef.current.rotation.z += 0.1 * speed;
+            wheelRef.current.rotation.z += Math.min(delta, 0.05) * 6 * speed;
         }
     });
 
