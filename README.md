@@ -32,6 +32,14 @@ A little corner of the ship, a weathered Walkman, and two tapes waiting for your
 - **A quiet cabin.** Optional original engine ambience and mechanical clicks, which duck under your music.
 - **Made to be played.** Desktop and phone layouts, accessible playback controls, and keyboard shortcuts alongside the 3D scene.
 
+<div align="center">
+
+<img src="docs/screenshots/tape-box.webp" width="900" alt="Tape box opened with Side B selected and locally stored tracks">
+
+<em>Two home-recorded cassettes, real A/B sides, and your own files.</em>
+
+</div>
+
 ## Come aboard
 
 Use Node.js 22.18+ or 24.
@@ -59,7 +67,7 @@ npm test
 npm run build
 ```
 
-For an optional browser smoke, install Python Playwright and its Chromium browser, then run `python tests/browser_smoke.py --dist dist`. It uses locally generated silent WAV fixtures to exercise the player without a music service. Use `--screenshots path` to capture the desktop and mobile experience.
+For an optional browser smoke, install Python Playwright and its Chromium browser, then run `python tests/browser_smoke.py --dist dist`. It uses locally generated silent WAV fixtures to exercise the player without a music service. Use `--no-webgl` to exercise the fallback player, or `python tests/transport_events.py --dist dist` to verify keyboard focus and native audio events. Use `--screenshots path` to capture the desktop and mobile experience.
 
 Built with React, React Three Fiber, Three.js, Zustand and Vite. The window, desk and cabin art is original procedural geometry and textures. The physical deck uses an adapted model; the virtual door, cassette carrier and button geometry are animated in the application.
 
