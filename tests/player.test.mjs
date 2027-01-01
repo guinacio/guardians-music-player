@@ -77,3 +77,63 @@ test('a playback failure stops the tape and permits retry', () => {
     state().play();
     assert.equal(state().error, null);
 });
+test('a side stops at its last track; flipping selects the other side without autoplay', () => {
+    state().replaceTracks('1', [tracks[0], { ...tracks[1], side: 'B' }]);
+    state().play();
+    state().nextTrack();
+    assert.equal(state().currentTrack.id, 'a');
+    state().setProgress(10, 10);
+    state().finishTrack();
+    assert.equal(state().isPlaying, false);
+    assert.equal(state().seekRequest, 0);
+    state().setSide('B');
+    assert.equal(state().currentTrack.id, 'b');
+    assert.equal(state().seekRequest, null);
+    assert.equal(state().currentTime, 0);
+    assert.equal(state().isPlaying, false);
+    state().playTrack(tracks[0]);
+    assert.equal(state().currentSide, 'A');
+    assert.equal(state().isPlaying, true);
+});
+test('rename and append preserve live playback and timeline', () => {
+    state().replaceTracks('1', [tracks[0]]);
+    state().play(); state().setProgress(7, 14);
+    state().updateTape({ ...state().mixtapes[0], title: 'After hours', tracks });
+    assert.equal(state().currentMixtape.title, 'After hours');
+    assert.equal(state().currentTrack.id, 'a');
+    assert.equal(state().currentTime, 7);
+    assert.equal(state().isPlaying, true);
+});
+test('deleting the active track selects a replacement stopped; erasing preserves the shell', () => {
+    state().replaceTracks('1', tracks);
+    state().play();
+    state().updateTape({ ...state().mixtapes[0], tracks:[tracks[0]] });
+    assert.equal(state().isPlaying, true);
+    state().updateTape({ ...state().mixtapes[0], tracks:[tracks[1]] });
+    assert.equal(state().isPlaying, false);
+    assert.equal(state().currentTrack.id, 'b');
+    state().updateTape({ ...state().mixtapes[0], tracks:[] });
+    assert.equal(state().currentTrack, null);
+    assert.equal(state().currentMixtape.id, '1');
+    assert.equal(state().mixtapes.length, 2);
+});
+test('hydration never autoloads; first import seats the correct side without autoplay', () => {
+    const tape = { ...state().mixtapes[1], tracks:[{ ...tracks[0], side:'B' }] };
+    state().updateTape(tape);
+    assert.equal(state().currentMixtape, null);
+    state().updateTape(tape,true);
+    assert.equal(state().currentSide, 'B');
+    assert.equal(state().isPlaying, false);
+    state().setSide('A');
+    assert.equal(state().currentTrack, null);
+});
+
+test('mixtape order edits move only within the selected side', async () => {
+    const { moveOnSide } = await import('../src/components/ui/library/track-order.ts');
+    const input = [tracks[0], { ...tracks[0], id:'b1', side:'B' }, tracks[1],
+        { ...tracks[0], id:'b2', side:'B' }];
+    assert.deepEqual(moveOnSide(input,'a',1).map(t=>t.id), ['b','b1','a','b2']);
+    assert.deepEqual(moveOnSide(input,'b2',-1).map(t=>t.id), ['a','b2','b','b1']);
+    assert.equal(moveOnSide(input,'a',-1), input);
+    assert.equal(moveOnSide(input,'absent',1), input);
+});

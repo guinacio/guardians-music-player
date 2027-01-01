@@ -3,6 +3,7 @@ import { usePlayerStore } from '../../store/usePlayerStore';
 
 export function AudioController() {
     const audioRef = useRef<HTMLAudioElement | null>(null);
+    const audibleSource = useRef('');
     const { currentTrack, isPlaying, volume, seekRequest } = usePlayerStore();
 
     useEffect(() => {
@@ -14,17 +15,36 @@ export function AudioController() {
         const update = () => {
             if (current()) state().setProgress(audio.currentTime, audio.duration);
         };
+        // Android/iOS media controls and audio-focus changes operate on the element,
+        // bypassing our buttons. Queue events carry no source of their own, so never
+        // let a queued event from an outgoing source stop the next track.
+        const sameResource = () => current() && audio.currentSrc === audio.src;
+        const nativePlaying = () => {
+            if (!sameResource() || audio.paused || audio.ended) return;
+            audibleSource.current = audio.currentSrc;
+            if (!state().isPlaying) state().play();
+        };
+        const nativePaused = () => {
+            if (sameResource() && audibleSource.current === audio.currentSrc &&
+                audio.paused && !audio.ended && state().isPlaying) state().pause();
+        };
         const ended = () => { if (current()) state().finishTrack(); };
         const error = () => { if (current()) state().failPlayback('This file could not be played. Try another audio format.'); };
         audio.addEventListener('timeupdate', update);
         audio.addEventListener('loadedmetadata', update);
         audio.addEventListener('durationchange', update);
+        audio.addEventListener('play', nativePlaying);
+        audio.addEventListener('playing', nativePlaying);
+        audio.addEventListener('pause', nativePaused);
         audio.addEventListener('ended', ended);
         audio.addEventListener('error', error);
         return () => {
             audio.removeEventListener('timeupdate', update);
             audio.removeEventListener('loadedmetadata', update);
             audio.removeEventListener('durationchange', update);
+            audio.removeEventListener('play', nativePlaying);
+            audio.removeEventListener('playing', nativePlaying);
+            audio.removeEventListener('pause', nativePaused);
             audio.removeEventListener('ended', ended);
             audio.removeEventListener('error', error);
             audio.pause();
@@ -38,10 +58,12 @@ export function AudioController() {
         const audio = audioRef.current;
         if (!audio) return;
         if (!currentTrack) {
+            audibleSource.current = '';
             audio.pause();
             audio.removeAttribute('src');
             audio.load();
         } else if (audio.getAttribute('src') !== currentTrack.url) {
+            audibleSource.current = '';
             audio.pause();
             audio.src = currentTrack.url;
         }

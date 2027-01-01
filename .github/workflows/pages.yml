@@ -15,12 +15,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/dist/
+            !*.mp3
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm test
       - run: npm run build
+      - name: Check that the deployable contains no bundled recordings
+        run: |
+          if find dist -type f \( -iname '*.mp3' -o -iname '*.m4a' -o -iname '*.wav' -o -iname '*.flac' -o -iname '*.ogg' \) | grep -q .; then
+            echo "Unexpected bundled recording"
+            exit 1
+          fi
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:

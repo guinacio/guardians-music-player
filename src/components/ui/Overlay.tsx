@@ -1,80 +1,100 @@
-import { useRef } from 'react';
-import { usePlayerStore } from '../../store/usePlayerStore';
+import { useEffect, useRef, useState } from 'react';
+import { sideTracks, type TapeSide, usePlayerStore } from '../../store/usePlayerStore';
+import { useTapeLibrary } from './library/useTapeLibrary';
+import { MixtapeShelf } from './MixtapeShelf';
+import { DeckGlyph } from './DeckGlyph';
+import { CabinSoundToggle } from '../logic/CabinSoundToggle';
 import '../../styles/overlay.css';
 
-const formatTime = (time: number) => {
-    const seconds = Math.floor(Number.isFinite(time) ? Math.max(0, time) : 0);
-    return `${Math.floor(seconds / 60)}:${(seconds % 60).toString().padStart(2, '0')}`;
+const time = (s:number) => {
+    const n = Math.max(0, Math.floor(Number.isFinite(s) ? s : 0));
+    return Math.floor(n / 60).toString().padStart(2,'0') + ':' + (n%60).toString().padStart(2,'0');
 };
 
 export function Overlay() {
     const player = usePlayerStore();
-    const { currentTrack, currentMixtape, isPlaying, currentTime, duration, mixtapes } = player;
-    const inputRef = useRef<HTMLInputElement>(null);
-    const targetTape = useRef<string>('1');
-    const chooseFiles = (tapeId: string) => {
-        targetTape.current = tapeId;
-        inputRef.current?.click();
-    };
-    return (
-        <div className="overlay-container">
-            <header className="overlay-header">
-                <div className="eyebrow">STAR-LORD’S PERSONAL AUDIO EQUIPMENT</div>
-                <h1 className="overlay-title">GUARDIANS PLAYER</h1>
-                <div className="overlay-line" />
-                <p className="overlay-subtitle">TPS-L2 · STEREO CASSETTE</p>
-            </header>
-            <section className="tape-library" aria-label="Mixtape collection">
-                <input ref={inputRef} type="file" multiple accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" hidden
-                    onChange={e => {
-                        const files = Array.from(e.currentTarget.files ?? []);
-                        if (files.length) player.replaceTracks(targetTape.current, files.map(file => ({
-                            id: crypto.randomUUID(), title: file.name.replace(/\.[^.]+$/, ''),
-                            artist: 'Personal collection', duration: 0, url: URL.createObjectURL(file)
-                        })));
-                        e.currentTarget.value = '';
-                    }} />
-                <div className="library-kicker">TAPE BOX <span> / 02</span></div>
-                {mixtapes.map(tape => <div className="tape-slot" key={tape.id}>
-                    <button type="button" className="tape-select" aria-pressed={currentMixtape?.id === tape.id}
-                        onClick={() => player.loadMixtape(tape)}>
-                        <i style={{background:tape.color}} aria-hidden="true" />
-                        <span>{tape.title}<small>{tape.tracks.length ? `${tape.tracks.length} tracks` : 'Blank tape'}</small></span>
-                    </button>
-                    <button type="button" className="record-button" onClick={() => chooseFiles(tape.id)}
-                        aria-label={`Load local audio into ${tape.title}`}>＋</button>
-                </div>)}
-                <p className="privacy-note">Load songs from your device. Nothing uploaded. Tapes last for this session.</p>
-            </section>
-            <section className="now-playing-card" aria-label="Tape transport">
-                <div className="mixtape-label">{currentMixtape?.title ?? 'NO TAPE INSERTED'}</div>
-                <h2 className="track-title">{currentTrack?.title ?? (currentMixtape ? 'Blank tape' : 'Ready to play')}</h2>
-                {currentTrack && <p className="track-artist">{currentTrack.artist}</p>}
-                <div className="status-indicator">
-                    <span className={`status-dot ${isPlaying ? 'playing' : 'paused'}`} />
-                    <span role="status">{isPlaying ? 'PLAYING' : currentTrack ? 'STOPPED' : 'STANDBY'}</span>
+    const library = useTapeLibrary();
+    const input = useRef<HTMLInputElement>(null);
+    const target = useRef<{id:string;side:TapeSide}>({id:'1',side:'A'});
+    const opener = useRef<HTMLButtonElement>(null);
+    const [box,setBox] = useState(false);
+    const [inspected,setInspected] = useState('1');
+    const [face,setFace] = useState<TapeSide>('A');
+    const {currentMixtape:tape,currentTrack:track,currentSide:side,isPlaying,currentTime,duration} = player;
+    const songs = sideTracks(tape,side);
+    const currentIndex = track ? songs.findIndex(t => t.id === track.id) : -1;
+    const other = side === 'A' ? 'B' : 'A';
+    function openBox() {
+        if(tape) { setInspected(tape.id); setFace(side); }
+        setBox(true);
+    }
+    function choose(id:string,side:TapeSide) {
+        target.current={id,side};
+        input.current?.click();
+    }
+    useEffect(() => {
+        const key = (e:KeyboardEvent) => {
+            if (box || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+            const target = e.target instanceof Element ? e.target : null;
+            if ((target instanceof HTMLElement && target.isContentEditable) ||
+                target?.closest('input,textarea,select,dialog,[role="textbox"],[role="slider"]')) return;
+            // Returning focus to Tape box after Esc shouldn't disable transport shortcuts.
+            // But Space/Enter on a focused control still belong to that control.
+            if ((e.key === ' ' || e.key === 'Enter') &&
+                target?.closest('button,a[href],summary,[role="button"]')) return;
+            const s = usePlayerStore.getState();
+            switch(e.key.toLowerCase()){
+                case ' ': if(!s.currentTrack)return; s.togglePlay(); break;
+                case '[': if(!s.currentTrack)return; s.prevTrack(); break;
+                case ']': if(!s.currentTrack)return; s.nextTrack(); break;
+                case 'f': if(!s.currentMixtape)return; s.setSide(s.currentSide==='A'?'B':'A'); break;
+                case 'b': if(s.currentMixtape){setInspected(s.currentMixtape.id);setFace(s.currentSide);} setBox(true); break;
+                default:return;
+            }
+            e.preventDefault();
+        };
+        window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);
+    },[box]);
+    return <div className="ml-overlay">
+        <input ref={input} hidden type="file" multiple aria-label="Local audio files" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.aif,.aiff,.webm"
+            onChange={e=>{const f=Array.from(e.currentTarget.files??[]);e.currentTarget.value='';if(f.length)void library.addFiles(target.current.id,target.current.side,f);}}/>
+        <header className="ml-head">
+            <div className="ml-mast">
+                <div className="ml-callsign"><i aria-hidden="true"/><span>MILANO</span><b>/</b> PERSONAL AUDIO</div>
+                <h1 aria-label="Guardians Player: Listening Room">Listening Room<span>.</span></h1>
+                <div className="ml-rule" aria-hidden="true"><i/><i/><i/></div>
+            </div>
+            <button ref={opener} className="ml-box-key" aria-label="Open tape box" aria-haspopup="dialog" title="Open tape box (B)" onClick={openBox}>
+                <DeckGlyph name="box"/><span>Tape box</span><em>02</em>
+            </button>
+        </header>
+        <section className="ml-deck" aria-label="Tape transport">
+            <div className="ml-strip">
+                <span className="ml-ident"><DeckGlyph name="tape" size={14}/> DECK 02 <i/> STEREO</span>
+                <span className={'ml-lamp '+(isPlaying?'ml-live':'')}><i/>{isPlaying?'PLAYING':track?'STOPPED':tape?'BLANK SIDE':'STANDBY'}</span>
+                <CabinSoundToggle/>
+            </div>
+            <div className="ml-chassis">
+                <div className="ml-readout">
+                    <div className="ml-readout-line">{tape ? tape.title : 'CASSETTE TRANSPORT'}{tape && <span> / SIDE {side}</span>}</div>
+                    <h2>{track?.title ?? (tape ? 'Blank side' : 'No tape loaded')}</h2>
+                    {!track && <button className="ml-open-hint" onClick={()=>{if(tape){setInspected(tape.id);setFace(side);}setBox(true);}}>{tape?'Add your music':'Choose a cassette'} <span aria-hidden="true">→</span></button>}
+                    {track && <span className="ml-track-number">TRACK {String(currentIndex+1).padStart(2,'0')} / {String(songs.length).padStart(2,'0')}</span>}
                 </div>
-                <div className="transport-buttons">
-                    <button aria-label="Previous track" disabled={!currentTrack} onClick={player.prevTrack}>◀◀</button>
-                    <button aria-label={isPlaying ? 'Pause' : 'Play'} disabled={!currentTrack} onClick={player.togglePlay}>{isPlaying ? 'II' : '▶'}</button>
-                    <button aria-label="Next track" disabled={!currentTrack || currentMixtape?.tracks[currentMixtape.tracks.length - 1]?.id === currentTrack.id} onClick={player.nextTrack}>▶▶</button>
-                    <button aria-label="Eject tape" disabled={!currentMixtape} onClick={player.eject}>⏏</button>
+                <div className="ml-keys" aria-label="Playback controls">
+                    <button aria-label="Previous track" title="Previous track ([)" disabled={!track} onClick={player.prevTrack}><DeckGlyph name="prev"/></button>
+                    <button aria-label={isPlaying?'Pause':'Play'} title={isPlaying?'Pause (Space)':'Play (Space)'} className="ml-play-key" disabled={!track} onClick={player.togglePlay}><DeckGlyph name={isPlaying?'pause':'play'}/></button>
+                    <button aria-label="Next track" title="Next track (])" disabled={currentIndex<0||currentIndex>=songs.length-1} onClick={player.nextTrack}><DeckGlyph name="next"/></button>
+                    <button aria-label="Eject tape" title="Eject tape" disabled={!tape} onClick={player.eject}><DeckGlyph name="eject"/></button>
                 </div>
-                <input type="range" aria-label="Playback position" disabled={!duration} min={0}
-                    max={duration || 1} step={0.1} value={currentTime} onChange={e => player.seekTo(+e.target.value)} />
-                <div className="time-display"><span>{formatTime(currentTime)}</span><span>{formatTime(duration)}</span></div>
-                <label className="volume-control">VOL <input aria-label="Volume" type="range" min={0} max={1} step={0.01}
-                    value={player.volume} onChange={e => player.setVolume(+e.target.value)} /></label>
-                {currentMixtape && currentMixtape.tracks.length > 1 && <select aria-label="Track" value={currentTrack?.id ?? ''}
-                    onChange={e => {
-                        const track = currentMixtape.tracks.find(item => item.id === e.target.value);
-                        if (track) player.playTrack(track);
-                    }}>
-                    {currentMixtape.tracks.map(track => <option key={track.id} value={track.id}>{track.title}</option>)}
-                </select>}
-                {currentMixtape && !currentTrack && <button onClick={() => chooseFiles(currentMixtape.id)}>Load your music</button>}
-                {player.error && <p role="alert" className="audio-error">{player.error}</p>}
-            </section>
-        </div>
-    );
+                <div className="ml-adjust">
+                    <button className="ml-flip" aria-label={'Flip to side '+other} title={'Flip to side '+other+' (F)'} disabled={!tape} onClick={()=>player.setSide(other)}><DeckGlyph name="flip" size={14}/> SIDE {side}</button>
+                    <label className="ml-volume"><DeckGlyph name="speaker" size={14}/><input aria-label="Volume" type="range" min="0" max="1" step=".01" value={player.volume} onChange={e=>player.setVolume(+e.target.value)}/></label>
+                </div>
+                <div className="ml-timeline"><span>{time(currentTime)}</span><input aria-label="Playback position" type="range" min="0" max={duration||1} step=".1" disabled={!duration} value={currentTime} onChange={e=>player.seekTo(+e.target.value)}/><span>{time(duration)}</span></div>
+            </div>
+            {(player.error || (library.notice&&!box)) && <div className="ml-alert" role="status"><span>{player.error||library.notice}</span>{!player.error&&<button aria-label="Dismiss notice" onClick={()=>library.setNotice('')}><DeckGlyph name="close" size={14}/></button>}</div>}
+        </section>
+        <MixtapeShelf open={box} onClose={()=>{setBox(false);library.setNotice('');}} opener={opener} library={library} selected={inspected} setSelected={setInspected} side={face} setSide={setFace} choose={choose}/>
+    </div>;
 }

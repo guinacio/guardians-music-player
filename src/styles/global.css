@@ -1,153 +1,21 @@
-
 :root {
-  /* Color palette - nostalgic, warm, tactile */
-  --color-orange: #e07a5f;
-  --color-orange-muted: #d4896a;
-  --color-teal: #4a9bad;
-  --color-teal-dark: #3d5a80;
-  --color-cream: #f4f1de;
-  --color-red: #d62828;
-  --color-red-bright: #ff6b6b;
-  --color-gunmetal: #2b2d42;
-  --color-black: #1a1a1a;
-
-  /* Typography - bold condensed 70s feel */
+  --color-orange: #e39a66; --color-orange-muted: #ba8668;
+  --color-teal: #81b7aa; --color-teal-dark: #355953;
+  --color-cream: #eee5ca; --color-red: #ab4837; --color-red-bright: #e68b62;
+  --color-gunmetal: #293835; --color-black: #14201e;
   --font-heading: 'Bebas Neue', 'Roboto Condensed', Impact, 'Arial Narrow', sans-serif;
-  --font-body: 'Courier Prime', monospace;
+  --font-body: 'Courier Prime', 'Courier New', monospace;
 }
-
-body {
-  margin: 0;
-  padding: 0;
-  background: linear-gradient(180deg,
-      #0a0e1f 0%,
-      #1a1530 20%,
-      #2d1b3d 40%,
-      #3d2545 50%,
-      #d4896a 70%,
-      #e07a5f 85%,
-      #ff9a76 100%);
-  color: var(--color-cream);
-  font-family: var(--font-body);
-  overflow: hidden;
-  position: relative;
-}
-
-/* Subtle scanline overlay - static for performance */
-body::before {
-  content: '';
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background:
-    repeating-linear-gradient(0deg,
-      rgba(0, 0, 0, 0.03) 0px,
-      transparent 2px);
-  z-index: 1;
-  pointer-events: none;
-}
-
-
-/* Simplified vignette */
-body::after {
-  content: '';
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background:
-    radial-gradient(ellipse at 50% 100%,
-      rgba(224, 122, 95, 0.08) 0%,
-      transparent 60%);
-  z-index: 1;
-  pointer-events: none;
-}
-
-#root {
-  width: 100vw;
-  height: 100vh;
-  position: relative;
-  z-index: 2;
-}
-
-/* Simplified edge glow */
-#root::before {
-  content: '';
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 100;
-  box-shadow:
-    inset 0 0 60px rgba(224, 122, 95, 0.12),
-    inset 0 -80px 80px rgba(224, 122, 95, 0.15);
-}
-
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  font-family: var(--font-heading);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  font-weight: 900;
-  text-shadow:
-    0 0 15px rgba(224, 122, 95, 0.7),
-    0 0 25px rgba(224, 122, 95, 0.4),
-    2px 2px 3px rgba(0, 0, 0, 0.7);
-}
-
-button {
-  font-family: var(--font-heading);
-  cursor: pointer;
-}
-
-/* Subtle chromatic aberration on text for vintage feel */
-.retro-text {
-  position: relative;
-  display: inline-block;
-}
-
-.retro-text::before {
-  content: attr(data-text);
-  position: absolute;
-  left: -2px;
-  text-shadow: -2px 0 #ff0000;
-  top: 0;
-  color: var(--color-cream);
-  opacity: 0.3;
-  z-index: -1;
-}
-
-.retro-text::after {
-  content: attr(data-text);
-  position: absolute;
-  left: 2px;
-  text-shadow: 2px 0 #00ffff;
-  top: 0;
-  color: var(--color-cream);
-  opacity: 0.3;
-  z-index: -1;
-}
-
-/* Pulse animation for playing indicator */
-@keyframes pulse {
-
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-
-  50% {
-    opacity: 0.7;
-    transform: scale(1.1);
-  }
-}
+html,body,#root{width:100%;height:100%;margin:0;}
+body{background:#132022;color:var(--color-cream);font-family:var(--font-body);overflow:hidden;}
+#root{height:100dvh;position:relative;isolation:isolate;}
+.milano-loading-plate{position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 25% 15%,#345051 0%,#132022 62%);}
+.milano-scene-alternative{display:block;position:absolute;top:40%;width:100%;text-align:center;color:#d6c6a0;}
+h1,h2,h3,h4,h5,h6,button{font-family:var(--font-heading);}
+button{cursor:pointer;}
+:focus-visible{outline:2px solid #ffcd84;outline-offset:4px;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.63}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;}}
+/* Lens falloff stays behind every UI control. */
+#root::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 38%,rgb(7 16 18 / .09) 65%,rgb(3 9 11 / .35) 100%);z-index:0;}
+.milano-stage-poster,.milano-stage-poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;}

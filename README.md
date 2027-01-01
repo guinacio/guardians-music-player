@@ -1,8 +1,38 @@
-# Guardians Music Player
+<div align="center">
 
-A fan-made, interactive 3D cassette player inspired by the Guardians of the Galaxy. Rotate the weathered TPS-L2 Walkman, choose one of the two mixtapes, and load songs from your own device. Use the virtual play button or the accessible transport controls.
+<img src="public/mixtape-mark.svg" width="72" alt="Cassette icon">
 
-## Run locally
+# Milano Listening Room
+**Guardians Music Player**
+
+A little corner of the ship, a weathered Walkman, and two tapes waiting for your music.
+
+</div>
+
+<div align="center">
+
+<img src="docs/screenshots/desktop.webp" width="960" alt="Milano listening room with the Walkman playing a personal cassette">
+
+<em>Settle in at the desk. The tape is inside the deck and the cabin is rendered in real-time 3D.</em>
+
+</div>
+
+<table>
+<tr>
+<td width="35%"><img src="docs/screenshots/mobile.webp" width="320" alt="Mobile Walkman listening room"></td>
+<td valign="middle"><strong>Same room, closer view.</strong><br><br>On a phone, the camera moves in on the Walkman and the physical controls stay within reach. Use the tape box to choose your music, even on devices where WebGL is unavailable.</td>
+</tr>
+</table>
+
+## Your personal effects
+
+- **The listening room.** A 3D cabin with a planetary view, analog instruments, headphones, transit tickets and the kind of small details you'd find on Quill's desk.
+- **A working cassette deck.** Click the original transport keys, insert and eject tapes, and see the reels move with playback.
+- **The tape box.** Pick your own music, name your tapes, record Side A and Side B, and flip between them. Your collection stays in your browser.
+- **A quiet cabin.** Optional original engine ambience and mechanical clicks, which duck under your music.
+- **Made to be played.** Desktop and phone layouts, accessible playback controls, and keyboard shortcuts alongside the 3D scene.
+
+## Come aboard
 
 Use Node.js 22.18+ or 24.
 
@@ -11,13 +41,32 @@ npm ci
 npm run dev
 ```
 
-Choose **+** beside a mixtape to select one or more local audio files. The files stay in your browser and are available for the current session; no music needs to be downloaded or bundled for the player to work.
+Open the local URL that Vite prints. Open **Tape box**, choose a cassette and side, then add audio files from your device. Insert the cassette and press play. Supported audio formats depend on the browser.
+
+| Key | Action |
+| --- | --- |
+| Space | Play / pause |
+| [ / ] | Previous / next track |
+| F | Flip side |
+| B | Open tape box |
+
+The personal library uses IndexedDB; removing tracks or erasing a cassette leaves the original files untouched. Clearing the site's storage will remove its local collection. Browsers with unavailable storage can use session-only tapes. Music files are not uploaded, and the new distributable does not bundle recordings.
+
+## Development
 
 ```sh
 npm test
 npm run build
 ```
 
-Built with React, React Three Fiber, Three.js, Zustand and Vite.
+For an optional browser smoke, install Python Playwright and its Chromium browser, then run `python tests/browser_smoke.py --dist dist`. It uses locally generated silent WAV fixtures to exercise the player without a music service. Use `--screenshots path` to capture the desktop and mobile experience.
 
-This is an unofficial fan project, not affiliated with Marvel or Sony.
+Built with React, React Three Fiber, Three.js, Zustand and Vite. The window, desk and cabin art is original procedural geometry and textures. The physical deck uses an adapted model; the virtual door, cassette carrier and button geometry are animated in the application.
+
+## Credits
+
+- [Walkman TPS-l2 (Sony)](https://sketchfab.com/3d-models/walkman-tps-l2-sony-f0d70216469940c697a5f36c2f6f4ffd) by [Ayrat282](https://sketchfab.com/Ayrat282), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Adapted for interactive transport and animation.
+- [Venice Sunset](https://polyhaven.com/a/venice_sunset) HDRI by Greg Zaal, Poly Haven, CC0.
+- Cabin geometry, procedural art and non-musical audio effects created for this project.
+
+An unofficial fan project inspired by Guardians of the Galaxy. Not affiliated with Marvel, Disney or Sony. The collection is designed around audio files you supply and are authorized to use.

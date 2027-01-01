@@ -1,71 +1,53 @@
-import React, { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Group } from 'three';
+import { DoubleSide, Group, MathUtils, Path, Shape } from 'three';
+import { usePlayerStore } from '../../store/usePlayerStore';
 
 interface TapeWheelProps {
     position: [number, number, number];
-    isPlaying: boolean;
-    speed?: number;
+    supply?: boolean;
+    driven?: boolean;
+    scale?: number;
 }
 
-export const TapeWheel: React.FC<TapeWheelProps> = ({ position, isPlaying, speed = 1 }) => {
-    const wheelRef = useRef<Group>(null);
-
-    useFrame((_state, delta) => {
-        if (wheelRef.current && isPlaying) {
-            wheelRef.current.rotation.z += Math.min(delta, 0.05) * 6 * speed;
-        }
+// One six-tooth moulding rather than six little meshes per hub.
+function spindle() {
+    const s = new Shape();
+    s.absarc(0,0,.128,0,2*Math.PI,false);
+    const bore = new Path();
+    const n = 48;
+    for (let i=0;i<=n;i++) {
+        const r = i%8 < 4 ? .073 : .103;
+        const a = -2*Math.PI*i/n;
+        const x = Math.cos(a)*r, y = Math.sin(a)*r;
+        if(i) bore.lineTo(x,y); else bore.moveTo(x,y);
+    }
+    s.holes.push(bore);
+    return s;
+}
+export function TapeWheel({position, supply=false, driven=false, scale=1}: TapeWheelProps) {
+    const hub = useRef<Group>(null);
+    const roll = useRef<Group>(null);
+    const shape = useMemo(spindle, []);
+    useFrame((_, delta) => {
+        if (!driven || !hub.current || !roll.current) return;
+        const s = usePlayerStore.getState();
+        const p = s.duration ? MathUtils.clamp(s.currentTime/s.duration,0,1) : 0;
+        const radius = Math.sqrt(.14*.14 + (supply ? 1-p : p)*(.228*.228-.14*.14));
+        roll.current.scale.setScalar(radius/.228);
+        if(s.isPlaying && s.currentMixtape && s.currentTrack)
+            hub.current.rotation.z -= Math.min(delta,.08)*.64/radius;
     });
-
-    return (
-        <group position={position} ref={wheelRef}>
-            {/* Main wheel disk with hole (torus/ring shape) */}
-            <mesh rotation={[0, 0, Math.PI / 2]}>
-                <torusGeometry args={[0.12, 0.04, 16, 32]} />
-                <meshStandardMaterial 
-                    color="#2a2a2a"
-                    metalness={0.3}
-                    roughness={0.7}
-                />
-            </mesh>
-
-            {/* Brown magnetic tape layer */}
-            <mesh rotation={[0, 0, Math.PI / 2]}>
-                <torusGeometry args={[0.1, 0.035, 16, 32]} />
-                <meshStandardMaterial 
-                    color="#4a3a2a"
-                    metalness={0.1}
-                    roughness={0.9}
-                />
-            </mesh>
-
-            {/* Inward-pointing teeth/splines around inner edge (like real cassette wheel) */}
-            {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => {
-                const angle = (i * Math.PI * 2) / 10;
-                const innerRadius = 0.08; // Inner edge of torus
-                const toothLength = 0.03; // How far teeth extend inward (larger)
-                const toothWidth = 0.015; // Wider teeth
-                const toothHeight = 0.04; // Taller teeth
-                
-                return (
-                    <mesh 
-                        key={i}
-                        position={[
-                            Math.cos(angle) * (innerRadius - toothLength / 2),
-                            Math.sin(angle) * (innerRadius - toothLength / 2),
-                            0
-                        ]}
-                        rotation={[0, 0, angle + Math.PI / 2]}
-                    >
-                        <boxGeometry args={[toothWidth, toothLength, toothHeight]} />
-                        <meshStandardMaterial 
-                            color="#5a5a5a"
-                            metalness={0.5}
-                            roughness={0.5}
-                        />
-                    </mesh>
-                );
-            })}
+    return <group position={position} scale={scale}>
+        <group ref={roll} scale={supply ? 1 : .70}>
+            <mesh><circleGeometry args={[.228, 32]}/><meshStandardMaterial color="#674534" roughness={.53} side={DoubleSide}/></mesh>
+            <mesh position-z={.002}><ringGeometry args={[.20,.205,32]}/><meshStandardMaterial color="#8d6547" roughness={.8}/></mesh>
         </group>
-    );
-};
+        <mesh position-z={.006}><circleGeometry args={[.13,32]}/><meshStandardMaterial color="#241f1c"/></mesh>
+        <group ref={hub} position-z={.009}>
+            <mesh><shapeGeometry args={[shape,12]}/><meshStandardMaterial color="#ded1ad" roughness={.56} side={DoubleSide}/></mesh>
+            {driven && <mesh position-z={-.017} rotation-y={Math.PI}><shapeGeometry args={[shape,12]}/><meshStandardMaterial color="#ded1ad" roughness={.56}/></mesh>}
+            <mesh position={[.114,0,.002]}><circleGeometry args={[.011,8]}/><meshBasicMaterial color="#a06b37" side={DoubleSide}/></mesh>
+        </group>
+    </group>;
+}
