@@ -20,7 +20,7 @@ export const Cassette: React.FC<CassetteProps> = ({
     onClick,
     isSelected = false
 }) => {
-    const geometry = useLoader(STLLoader, '/tape.stl');
+    const geometry = useLoader(STLLoader, `${import.meta.env.BASE_URL}tape.stl`);
     const meshRef = useRef<Mesh>(null);
     const [hovered, setHovered] = useState(false);
 

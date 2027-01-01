@@ -52,7 +52,7 @@ export const Scene: React.FC = () => {
             />
 
             {/* Environment for reflections - using local HDR file */}
-            <Environment files="/venice_sunset_1k.hdr" />
+            <Environment files={`${import.meta.env.BASE_URL}venice_sunset_1k.hdr`} />
 
             {/* Subtle fog for depth */}
             <fog attach="fog" args={['#1a1a1a', 15, 30]} />

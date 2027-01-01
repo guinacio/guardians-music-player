@@ -3,13 +3,14 @@ import react from '@vitejs/plugin-react'
 
 // https://vitejs.dev/config/
 export default defineConfig({
+    base: '/guardians-music-player/',
     plugins: [react()],
     server: {
         port: parseInt(process.env.PORT || '3000', 10),
-        host: '0.0.0.0', // Required for Cloud Run
+        host: '0.0.0.0',
     },
     preview: {
         port: parseInt(process.env.PORT || '3000', 10),
-        host: '0.0.0.0', // Required for Cloud Run
+        host: '0.0.0.0',
     },
 })

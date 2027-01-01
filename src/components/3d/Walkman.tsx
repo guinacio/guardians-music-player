@@ -8,7 +8,7 @@ import { PlayButton } from './PlayButton';
 export const Walkman: React.FC = () => {
     const groupRef = useRef<Group>(null);
     const { isPlaying } = usePlayerStore();
-    const { scene } = useGLTF('/walkman_tps-l2_sony.glb');
+    const { scene } = useGLTF(`${import.meta.env.BASE_URL}walkman_tps-l2_sony.glb`);
 
     useFrame((state) => {
         if (groupRef.current && isPlaying) {
