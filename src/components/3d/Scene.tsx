@@ -21,8 +21,9 @@ function CrewSeat({onReady}:{onReady:()=>void}) {
     },[camera,size.width,size.height]);
     useLayoutEffect(()=>{scene.traverse(o=>{if(o instanceof Mesh && o.material && !Array.isArray(o.material) && o.material.isMeshStandardMaterial && !o.material.transparent){o.castShadow=true; o.receiveShadow=true;}});},[scene]);
     const frame = useRef(0);
-    useFrame(()=>{
+    useFrame((state)=>{
         if(++frame.current===2) onReady();
+        else if(frame.current<2) state.invalidate();
     });
     return null;
 }
@@ -30,19 +31,21 @@ function CrewSeat({onReady}:{onReady:()=>void}) {
 function KeyLight() {
     const key = useRef<DirectionalLight>(null);
     const gl=useThree(s=>s.gl);
+    const invalidate=useThree(s=>s.invalidate);
     const layout=useThree(s=>s.size.width);
     const last = useRef(-1);
     const dirtyUntil=useRef(0);
     useLayoutEffect(()=>{
-        const mark = () => { dirtyUntil.current=performance.now()+1650; };
-        gl.domElement.addEventListener('pointermove',mark);
-        gl.domElement.addEventListener('pointerup',mark);
+        const mark = () => { dirtyUntil.current=performance.now()+1650; invalidate(); };
+        const events=['pointerdown','pointermove','pointerup','pointerout','pointercancel'] as const;
+        events.forEach(e=>gl.domElement.addEventListener(e,mark));
         const unsubscribe=usePlayerStore.subscribe((s,prev)=>{
-            if(s.currentMixtape?.id!==prev.currentMixtape?.id || s.currentSide!==prev.currentSide) mark();
+            if(s.currentMixtape!==prev.currentMixtape || s.currentSide!==prev.currentSide) mark();
+            else if(s.motorRunning!==prev.motorRunning || s.isPlaying!==prev.isPlaying || s.seekRequest!==prev.seekRequest || s.currentTrack!==prev.currentTrack || s.currentTime!==prev.currentTime) invalidate();
         });
         mark();
-        return ()=>{gl.domElement.removeEventListener('pointermove',mark);gl.domElement.removeEventListener('pointerup',mark);unsubscribe();};
-    },[gl,layout]);
+        return ()=>{events.forEach(e=>gl.domElement.removeEventListener(e,mark));unsubscribe();};
+    },[gl,layout,invalidate]);
     useFrame(()=>{
         const now=performance.now(),l=key.current;
         // The desk is static at rest. Don't draw a second full render on idle frames.
@@ -51,7 +54,7 @@ function KeyLight() {
             last.current=now;
         }
     });
-    return <directionalLight ref={key} position={[-3.5,5.5,4.8]} color="#ffe2b7" intensity={2.1} castShadow
+    return <directionalLight ref={key} position={[-3.5,5.1,-1.9]} color="#fff0d4" intensity={2.15} castShadow
         shadow-autoUpdate={false} shadow-mapSize={[1024,1024]} shadow-bias={-.0004} shadow-normalBias={.016}
         shadow-camera-left={-6} shadow-camera-right={6} shadow-camera-top={5} shadow-camera-bottom={-4}/>;
 }
@@ -72,16 +75,16 @@ export function Scene() {
         <source media="(max-width:719px) and (orientation:portrait)" srcSet={import.meta.env.BASE_URL+'milano/cabin-mobile.webp'}/>
         <img src={import.meta.env.BASE_URL+'milano/cabin-desktop.webp'} alt=""/>
     </picture>
-    <StageBoundary><Canvas style={{opacity:painted?1:0}} shadows dpr={[1,1.45]} camera={{position:[.22,1.95,7.8],fov:39,near:.15,far:52}}
+    <StageBoundary><Canvas frameloop="demand" style={{opacity:painted?1:0}} shadows dpr={[1,1.45]} camera={{position:[.22,1.95,7.8],fov:39,near:.15,far:52}}
         gl={{alpha:false,antialias:true,powerPreference:'high-performance',toneMapping:ACESFilmicToneMapping,toneMappingExposure:.94}}
         fallback={<span className="milano-scene-alternative">Milano listening room · use the player controls below.</span>}>
         <CrewSeat onReady={ready}/>
         <color attach="background" args={['#132325']}/>
-        <hemisphereLight args={['#a8c8d0','#57473a',.53]}/>
+        <hemisphereLight args={['#ced8dd','#675147',.59]}/>
         <KeyLight/>
-        <directionalLight position={[3.1,3,-3.9]} color="#99d8f0" intensity={1.2}/>
-        <pointLight position={[-3.7,1.65,-1.65]} color="#ffb56c" intensity={14} distance={8}/>
-        <Environment files={import.meta.env.BASE_URL+'venice_sunset_1k.hdr'} environmentIntensity={.32}/>
+        <directionalLight position={[3.2,2.9,4.3]} color="#d2e0ec" intensity={1.55}/>
+        <pointLight position={[-1.65,1.75,3.25]} color="#ffe1bb" intensity={24} distance={8}/>
+        <Environment files={import.meta.env.BASE_URL+'venice_sunset_1k.hdr'} environmentIntensity={.45}/>
         <MilanoCabin/>
         <PresentationControls snap config={{mass:.5,tension:175,friction:30}} rotation={[0,-.31,0]} polar={[-.08,.10]} azimuth={[-.48,.40]}>
             <Walkman />

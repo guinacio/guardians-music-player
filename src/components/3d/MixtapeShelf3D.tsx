@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useCursor } from '@react-three/drei';
-import { Group, MathUtils } from 'three';
+import { useCursor, useTexture } from '@react-three/drei';
+import { Group, MathUtils, SRGBColorSpace } from 'three';
 import { Mixtape, usePlayerStore } from '../../store/usePlayerStore';
 import { Cassette } from './Cassette';
 
 function TapeDock({tape,index,compact}: {tape:Mixtape;index:number;compact:boolean}) {
+    const cradle=useTexture(import.meta.env.BASE_URL+'milano/cradle.webp');cradle.colorSpace=SRGBColorSpace;
     const side = index === 0 ? -1 : 1;
     const selected = usePlayerStore(s=>s.currentMixtape?.id === tape.id);
     const cassette = useRef<Group>(null);
@@ -13,9 +14,10 @@ function TapeDock({tape,index,compact}: {tape:Mixtape;index:number;compact:boole
     useCursor(over);
     useEffect(()=>{if(selected) setOver(false);},[selected]);
     const fraction = useRef(selected?0:1);
-    useFrame((_,delta)=>{
+    useFrame((frame,delta)=>{
         if(!cassette.current) return;
         const f = fraction.current = MathUtils.damp(fraction.current,selected?0:1,11,Math.min(delta,.12));
+        if(Math.abs(f-(selected?0:1))>.001) frame.invalidate();
         cassette.current.visible = f>.018;
         cassette.current.scale.setScalar(f);
         cassette.current.position.set((1-f)*-side*.56,.60+(1-f)*.68+(over ? .045 : 0),.005+(1-f)*.19);
@@ -31,7 +33,7 @@ function TapeDock({tape,index,compact}: {tape:Mixtape;index:number;compact:boole
         <mesh position={[0,.044,-.026]} castShadow receiveShadow>
             <boxGeometry args={[1.87,.085,.52]}/><meshStandardMaterial color="#444441" metalness={.56} roughness={.63}/>
         </mesh>
-        <mesh position={[0,.108,.184]}><boxGeometry args={[1.87,.13,.064]}/><meshStandardMaterial color="#615548" metalness={.49} roughness={.66}/></mesh>
+        <mesh position={[0,.108,.184]}><boxGeometry args={[1.87,.13,.064]}/><meshStandardMaterial map={cradle} bumpMap={cradle} bumpScale={.003} metalness={.48} roughness={.57}/></mesh>
         <mesh position={[0,.092,.219]}><boxGeometry args={[1.48,.022,.003]}/><meshStandardMaterial color={tape.color} roughness={.75}/></mesh>
     </group>
 }

@@ -70,7 +70,7 @@ export function Walkman() {
         pressed.current[action]=1;
         ({play:state.togglePlay, previous:state.prevTrack, next:state.nextTrack, eject:state.eject})[action]();
     },[]);
-    useFrame((_,dt)=>{
+    useFrame((frame,dt)=>{
         const d=Math.min(dt,.14);
         const state=usePlayerStore.getState(), id=state.currentMixtape?.id??null;
         const a=animation.current;
@@ -122,13 +122,19 @@ export function Walkman() {
         if(m.engagement<.001 && !active){m.engagement=0;m.phase=0;}
         else m.phase+=Math.min(dt,.2)*20;
         if(motorMount.current) motorMount.current.rotation.z=caseRock(m.phase,m.engagement);
+        // The static ship sleeps. Keep rendering only for the actual transport,
+        // mechanical settling and the door sequence (including on slow GPUs).
+        let movingKey=false;
         for(const key of Object.keys(deck.keys) as Action[]) {
             const pulse=Math.max(0,(pressed.current[key]??0)-d*4.6);
             pressed.current[key]=pulse;
             const latched=key==='play' && state.motorRunning ? .53:0;
             const mesh=deck.keys[key]!;
-            mesh.position.x=MathUtils.damp(mesh.position.x,-5.7*Math.max(latched,pulse),24,d);
+            const target=-5.7*Math.max(latched,pulse);
+            mesh.position.x=MathUtils.damp(mesh.position.x,target,24,d);
+            movingKey ||= pulse>0 || Math.abs(mesh.position.x-target)>.001;
         }
+        if(a.phase!=='rest' || movingKey || m.engagement>0 || (active&&!reducedMotion)) frame.invalidate();
     });
     return <group ref={motorMount} name="Transport motor mount" scale={.005}>
         <group position={[-deck.center.x,-deck.center.y,-deck.center.z]}>
