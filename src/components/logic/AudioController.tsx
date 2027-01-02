@@ -1,108 +1,110 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { usePlayerStore } from '../../store/usePlayerStore';
 
-export const AudioController: React.FC = () => {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const { isPlaying, currentTrack, volume, nextTrack, pause, setProgress, seekRequest, seekTo, clearSeekRequest } = usePlayerStore();
+export function AudioController() {
+    const audioRef = useRef<HTMLAudioElement | null>(null);
+    const audibleSource = useRef('');
+    const { currentTrack, isPlaying, volume, seekRequest } = usePlayerStore();
 
-  // Initialize audio element
-  useEffect(() => {
-    audioRef.current = new Audio();
-    audioRef.current.preload = 'auto';
+    useEffect(() => {
+        const audio = new Audio();
+        audio.preload = 'metadata';
+        audioRef.current = audio;
+        const state = usePlayerStore.getState;
+        const current = () => state().currentTrack?.url === audio.getAttribute('src');
+        const update = () => {
+            if (current()) state().setProgress(audio.currentTime, audio.duration);
+        };
+        // Android/iOS media controls and audio-focus changes operate on the element,
+        // bypassing our buttons. Queue events carry no source of their own, so never
+        // let a queued event from an outgoing source stop the next track.
+        const sameResource = () => current() && audio.currentSrc === audio.src;
+        const nativePlaying = () => {
+            if (!sameResource() || audio.paused || audio.ended || audio.seeking || audio.readyState < 3) return;
+            audibleSource.current = audio.currentSrc;
+            if (!state().isPlaying) state().play();
+            state().setMotorRunning(audio.currentSrc, true);
+        };
+        const transportWaiting = () => {
+            if (sameResource()) state().setMotorRunning(audio.currentSrc, false);
+        };
+        const nativePaused = () => {
+            if (sameResource() && audibleSource.current === audio.currentSrc &&
+                audio.paused && !audio.ended && state().isPlaying) state().pause();
+        };
+        const ended = () => { if (current()) state().finishTrack(); };
+        const error = () => { if (current()) state().failPlayback('This file could not be played. Try another audio format.'); };
+        audio.addEventListener('timeupdate', update);
+        audio.addEventListener('loadedmetadata', update);
+        audio.addEventListener('durationchange', update);
+        audio.addEventListener('waiting', transportWaiting);
+        audio.addEventListener('seeking', transportWaiting);
+        audio.addEventListener('seeked', nativePlaying);
+        audio.addEventListener('playing', nativePlaying);
+        audio.addEventListener('pause', nativePaused);
+        audio.addEventListener('ended', ended);
+        audio.addEventListener('error', error);
+        return () => {
+            audio.removeEventListener('timeupdate', update);
+            audio.removeEventListener('loadedmetadata', update);
+            audio.removeEventListener('durationchange', update);
+            audio.removeEventListener('waiting', transportWaiting);
+            audio.removeEventListener('seeking', transportWaiting);
+            audio.removeEventListener('seeked', nativePlaying);
+            audio.removeEventListener('playing', nativePlaying);
+            audio.removeEventListener('pause', nativePaused);
+            audio.removeEventListener('ended', ended);
+            audio.removeEventListener('error', error);
+            audio.pause();
+            audio.removeAttribute('src');
+            audio.load();
+            audioRef.current = null;
+        };
+    }, []);
 
-    const handleEnded = () => {
-      pause();
-      seekTo(0);
-      if (audioRef.current) {
-        audioRef.current.currentTime = 0;
-      }
-    };
-
-    const handleError = (e: Event) => {
-      console.error("Audio playback error:", e);
-      pause();
-    };
-
-    const handleTimeUpdate = () => {
-      if (audioRef.current) {
-        setProgress(audioRef.current.currentTime, audioRef.current.duration || 0);
-      }
-    };
-
-    const handleLoadedMetadata = () => {
-      if (audioRef.current) {
-        const duration = audioRef.current.duration;
-        if (duration && !isNaN(duration) && duration !== Infinity) {
-          setProgress(audioRef.current.currentTime, duration);
+    useEffect(() => {
+        const audio = audioRef.current;
+        if (!audio) return;
+        if (!currentTrack) {
+            audibleSource.current = '';
+            audio.pause();
+            audio.removeAttribute('src');
+            audio.load();
+        } else if (audio.getAttribute('src') !== currentTrack.url) {
+            audibleSource.current = '';
+            audio.pause();
+            audio.src = currentTrack.url;
         }
-      }
-    };
+    }, [currentTrack]);
 
-    const handleLoadedData = () => {
-      if (audioRef.current) {
-        const duration = audioRef.current.duration;
-        if (duration && !isNaN(duration) && duration !== Infinity) {
-          setProgress(audioRef.current.currentTime, duration);
+    useEffect(() => {
+        const audio = audioRef.current;
+        if (!audio || !currentTrack) return;
+        let cancelled = false;
+        if (isPlaying) {
+            audio.play().catch(() => {
+                // Rapid eject, pause or tape change can reject an obsolete play request.
+                if (!cancelled && usePlayerStore.getState().currentTrack?.id === currentTrack.id)
+                    usePlayerStore.getState().failPlayback('Playback did not start. Press PLAY to try again.');
+            });
+        } else audio.pause();
+        return () => { cancelled = true; };
+    }, [isPlaying, currentTrack]);
+
+    useEffect(() => {
+        const audio = audioRef.current;
+        if (audio) audio.volume = volume;
+    }, [volume]);
+
+    useEffect(() => {
+        const audio = audioRef.current;
+        if (audio && currentTrack && seekRequest !== null) {
+            try {
+                if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration, seekRequest);
+            } finally {
+                usePlayerStore.getState().clearSeekRequest();
+            }
         }
-      }
-    };
-
-    audioRef.current.addEventListener('ended', handleEnded);
-    audioRef.current.addEventListener('error', handleError);
-    audioRef.current.addEventListener('timeupdate', handleTimeUpdate);
-    audioRef.current.addEventListener('loadedmetadata', handleLoadedMetadata);
-    audioRef.current.addEventListener('loadeddata', handleLoadedData);
-
-    return () => {
-      if (audioRef.current) {
-        audioRef.current.removeEventListener('ended', handleEnded);
-        audioRef.current.removeEventListener('error', handleError);
-        audioRef.current.removeEventListener('timeupdate', handleTimeUpdate);
-        audioRef.current.removeEventListener('loadedmetadata', handleLoadedMetadata);
-        audioRef.current.removeEventListener('loadeddata', handleLoadedData);
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-    };
-  }, [nextTrack, pause, setProgress, seekTo]);
-
-  // Handle Seek Request
-  useEffect(() => {
-    if (audioRef.current && seekRequest !== null) {
-      audioRef.current.currentTime = seekRequest;
-      clearSeekRequest();
-    }
-  }, [seekRequest, clearSeekRequest]);
-
-  // Handle Track Changes
-  useEffect(() => {
-    if (!audioRef.current || !currentTrack) return;
-
-    if (audioRef.current.src !== currentTrack.url) {
-      audioRef.current.src = currentTrack.url;
-      if (isPlaying) {
-        audioRef.current.play().catch(e => console.error("Play failed:", e));
-      }
-    }
-  }, [currentTrack]);
-
-  // Handle Play/Pause
-  useEffect(() => {
-    if (!audioRef.current || !currentTrack) return;
-
-    if (isPlaying) {
-      audioRef.current.play().catch(e => console.error("Play failed:", e));
-    } else {
-      audioRef.current.pause();
-    }
-  }, [isPlaying, currentTrack]);
-
-  // Handle Volume
-  useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.volume = volume;
-    }
-  }, [volume]);
-
-  return null; // Headless component
-};
+    }, [seekRequest, currentTrack]);
+    return null;
+}
