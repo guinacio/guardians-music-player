@@ -36,7 +36,7 @@ A little corner of the ship, a weathered Walkman, and two tapes waiting for your
 
 <img src="docs/screenshots/tape-box.webp" width="900" alt="Tape box opened with Side B selected and locally stored tracks">
 
-<em>Two home-recorded cassettes, real A/B sides, and your own files.</em>
+<em>The tape box works in the static fallback too, with the same A/B sides and local files.</em>
 
 </div>
 
