@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, ThreeEvent, useFrame } from '@react-three/fiber';
 import { useCursor, useGLTF } from '@react-three/drei';
-import { Box3, Group, MathUtils, Mesh, Object3D, Vector3 } from 'three';
+import { Box3, Group, MathUtils, Mesh, MeshPhysicalMaterial, Object3D, Vector3 } from 'three';
 import { type TapeSide, usePlayerStore } from '../../store/usePlayerStore';
 import { Action, separateTransport } from './PlayButton';
 import { TapeWheel } from './TapeWheel';
@@ -23,13 +23,25 @@ function rig(scene:Object3D) {
     chassis.add(hinge); hinge.updateMatrixWorld(true);
     hinge.attach(cap); hinge.attach(glass); hinge.attach(cassette);
     cassetteHome.copy(cassette.position); cassette.visible=false;
-    // The original glTF glass writes depth before transparent sorting; draw it
-    // after the shell, but do not replace its historic scratches/reflections.
-    glass.traverse(node=>{if(node instanceof Mesh)node.renderOrder=2;});
+    // Thin acrylic over the reels. Keep the glTF scratch, normal and gloss maps,
+    // but avoid a full-resolution refraction pass of the whole room every frame.
+    const lenses: MeshPhysicalMaterial[] = [];
+    glass.traverse(node=>{
+        if(!(node instanceof Mesh)) return;
+        node.renderOrder=2;
+        if(node.material instanceof MeshPhysicalMaterial){
+            const lens=node.material.clone();
+            lens.opacity*=1-lens.transmission;
+            lens.transmission=0;
+            lens.depthWrite=false;
+            node.material=lens;
+            lenses.push(lens);
+        }
+    });
     [glass,cap].forEach(node=>node.traverse(n=>{n.userData.door=true}));
     const button = chassis.getObjectByName('Button_Button_0') as Mesh;
     const {keys,geometries}=separateTransport(button);
-    return {model, chassis, center,hinge,cassette,cassetteHome,keys,geometries};
+    return {model, chassis, center,hinge,cassette,cassetteHome,keys,geometries,lenses};
 }
 
 // The glTF tape keeps its own shell, magnetic ribbon and worn printed art.
@@ -53,7 +65,7 @@ type Phase='rest'|'open'|'out'|'turn'|'in'|'close';
 export function Walkman() {
     const { scene } = useGLTF(deckModel);
     const deck=useMemo(()=>rig(scene),[scene]);
-    useEffect(()=>()=>{deck.geometries.forEach(g=>g.dispose());},[deck]);
+    useEffect(()=>()=>{deck.geometries.forEach(g=>g.dispose());deck.lenses.forEach(l=>l.dispose());},[deck]);
     const [over,setOver]=useState(false); useCursor(over);
     const animation=useRef({phase:'rest' as Phase, inserted:null as string|null, target:null as string|null, targetSide:'A' as TapeSide, turn:0, openness:0,lift:0});
     const pressed=useRef<Partial<Record<Action,number>>>({});
@@ -71,11 +83,14 @@ export function Walkman() {
         ({play:state.togglePlay, previous:state.prevTrack, next:state.nextTrack, eject:state.eject})[action]();
     },[]);
     useFrame((frame,dt)=>{
-        const d=Math.min(dt,.14);
+        let d=Math.min(dt,.14);
         const state=usePlayerStore.getState(), id=state.currentMixtape?.id??null;
         const a=animation.current;
         const side = state.currentSide;
         if(id!==a.target || (id && side!==a.targetSide)) {
+            // A demand frame includes the time since the previous draw. Start
+            // the new move at the current pose, even after a long idle period.
+            d=0;
             a.target=id; a.targetSide=side;
             // Retarget in place: never snap the desk/camera, or let a stale
             // timeout close the door on the next tape.

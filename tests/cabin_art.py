@@ -40,6 +40,8 @@ def capture(browser, url, name, size, output):
         # to make a poster that will sit behind the very same accessible player UI.
         page.evaluate("""()=>{for(const n of document.querySelector('#root').children){
           if(!n.querySelector('canvas') && n.tagName!=='CANVAS')n.style.visibility='hidden';}}""")
+        # The CSS vignette also covers the fallback. Bake only the scene here.
+        page.add_style_tag(content="#root::after { visibility: hidden !important }")
         image=Image.open(BytesIO(page.screenshot(timeout=90000))).convert("RGB")
         assert min(ImageStat.Stat(image).stddev)>12, f"{name}: empty WebGL frame"
         image.save(output/("cabin-"+name+".webp"),quality=92,method=6)

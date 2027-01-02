@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useTexture } from '@react-three/drei';
-import { CanvasTexture, ExtrudeGeometry, Path, Shape, SRGBColorSpace, Vector3, CatmullRomCurve3, DoubleSide, RepeatWrapping, InstancedMesh, Object3D, Quaternion, Euler } from 'three';
+import { CanvasTexture, Float32BufferAttribute, PlaneGeometry, ExtrudeGeometry, Path, Shape, SRGBColorSpace, Vector2, Vector3, CatmullRomCurve3, DoubleSide, RepeatWrapping, InstancedMesh, Object3D, Quaternion, Euler } from 'three';
 
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { useThree } from '@react-three/fiber';
@@ -18,7 +18,28 @@ function useTrim(){
 function Surface({p,s,r=[0,0,0],kind='paint',tint='#ffffff'}:{p:XYZ;s:[number,number];r?:XYZ;kind?:'paint'|'cover'|'rubber';tint?:string}){
     const mats=useTexture(panelFiles),idx=kind==='cover'?0:kind==='paint'?2:4;
     const [map,data]=mats.slice(idx,idx+2);map.colorSpace=SRGBColorSpace;map.anisotropy=data.anisotropy=4;
-    return <mesh position={p} rotation={r} receiveShadow><planeGeometry args={s}/><meshStandardMaterial color={tint} map={map}
+    const [w,h]=s;
+    const worktop=kind==='paint' && r[0]===-Math.PI/2;
+    const center=worktop && p[0]===0;
+    const geo=useMemo(()=>{
+        // Bake the cabinet rebates and the shadow below the sill into vertex
+        // colours. A broad patch of warm bounce fades across the worktop.
+        const g=new PlaneGeometry(w,h,worktop?48:20,worktop?40:12);
+        const pos=g.attributes.position, colors=[];
+        for(let i=0;i<pos.count;i++){
+            const x=pos.getX(i), y=pos.getY(i);
+            const edge=Math.min(w/2-Math.abs(x),h/2-Math.abs(y));
+            const occlusion=worktop
+                ? .88-.52*Math.exp(-Math.abs(y-3.02)*2.3)-.24*Math.exp(-Math.abs(y-1.76)*6)
+                : 1-.52*Math.exp(-edge*25)-.29*Math.exp(-(h/2-y)*6);
+            const spill=center ? Math.exp(-((x+1.52)**2*.53+(y-.85)**2*.46)) : 0;
+            colors.push(occlusion+spill*.79,occlusion+spill*.36,occlusion+spill*.1);
+        }
+        g.setAttribute('color',new Float32BufferAttribute(colors,3));
+        return g;
+    },[w,h,worktop,center]);
+    useEffect(()=>()=>geo.dispose(),[geo]);
+    return <mesh position={p} rotation={r} receiveShadow geometry={geo}><meshStandardMaterial vertexColors color={tint} map={map}
         roughnessMap={data} metalnessMap={data} bumpMap={data} bumpScale={kind==='cover'?.050:kind==='rubber'?.009:.023}
         roughness={1} metalness={1}/></mesh>;
 }
@@ -26,9 +47,15 @@ type PlateProps = { p: XYZ; s: XYZ; color: string; metal?: number; rough?: numbe
 function Plate({ p, s, color, metal = .35, rough = .55, r = [0, 0, 0] }: PlateProps) {
     const finish=useTrim();
     const [w,h,d]=s;
-    const geom=useMemo(()=>new RoundedBoxGeometry(w,h,d,1,Math.min(.055,w*.15,h*.15,d*.15)),[w,h,d]);
+    const geom=useMemo(()=>{
+        const g=new RoundedBoxGeometry(w,h,d,1,Math.min(.055,w*.15,h*.15,d*.15));
+        // Maintain paint grain along the long rails, including the sill.
+        const uv=g.attributes.uv;
+        for(let i=0;i<uv.count;i++) uv.setX(i,uv.getX(i)*Math.max(1,w/2.25));
+        return g;
+    },[w,h,d]);
     useEffect(()=>()=>geom.dispose(),[geom]);
-    return <mesh position={p} rotation={r} geometry={geom} receiveShadow castShadow><meshStandardMaterial color={color} map={finish.map} metalness={metal} roughness={rough} /></mesh>;
+    return <mesh position={p} rotation={r} geometry={geom} receiveShadow castShadow><meshStandardMaterial color={color} map={finish.map} roughnessMap={finish.roughnessMap} metalness={metal} roughness={rough*1.25} /></mesh>;
 }
 function Lamp({ p, s, color }: { p: XYZ; s: XYZ; color: string }) {
     return <mesh position={p}><boxGeometry args={s} /><meshBasicMaterial color={color} toneMapped={false} /></mesh>;
@@ -66,7 +93,11 @@ function Ring({ outer, inner, depth, z, color, cut, y, metal = .52 }: {
             const [ax,ay]=a[best],[bx,by]=a[(best+1)%a.length],len=Math.hypot(bx-ax,by-ay),dx=(bx-ax)/len,dy=(by-ay)/len;
             const strip=Math.max(.08,Math.abs(dy)*(ow-iw)/2+Math.abs(dx)*(oh-ih)/2);
             for(let k=i;k<i+3;k++){const x=pos.getX(k)-ax,y=pos.getY(k)-ay;
-                uv.setXY(k,(x*dx+y*dy)/2.25,.5+(x*dy-y*dx)/strip);}
+                // Fold the texture back along the inner wall. A flat projection
+                // stretches a single row of texels through the gasket depth.
+                const transverse=x*dy-y*dx;
+                const inset=Math.max(0,depth-pos.getZ(k));
+                uv.setXY(k,(x*dx+y*dy)/2.25,.5+transverse/strip-Math.sign(transverse)*inset/(strip+depth));}
         }
         return g;
     }, [ow,oh,iw,ih,cut,depth]);
@@ -135,7 +166,15 @@ function Badge({ kind, p, size, r = [0,0,0] }: {kind: BadgeKind; p: XYZ; size: [
     return <mesh position={p} rotation={r}><planeGeometry args={size} /><meshStandardMaterial map={map} metalness={kind==='plate'?.25:.03} roughness={.68} /></mesh>;
 }
 
+// Rolled edge and inset back on the headphone cups, one turned shell per ear.
+const cupProfile=[
+    [0,-.06],[.227,-.06],[.242,-.056],[.247,-.045],[.247,.025],[.236,.045],
+    [.216,.059],[.196,.061],[.188,.05],[.18,.05],[.17,.061],[.128,.068],
+    [.12,.063],[.112,.068],[0,.072]
+].map(([radius,height])=>new Vector2(radius,height));
+
 function Headphones() {
+    const finish=useTrim();
     const foam=useTexture(import.meta.env.BASE_URL+'milano/earfoam.webp');foam.colorSpace=SRGBColorSpace;
     return <group position={[-4.20,.25,-1.0]} rotation={[.15,.05,-.19]} scale={.89}>
         <mesh position={[0,.18,-.03]}><torusGeometry args={[.60,.022,8,40,Math.PI]} /><meshStandardMaterial color="#bbc0b4" metalness={.85} roughness={.32} /></mesh>
@@ -143,25 +182,78 @@ function Headphones() {
         <mesh position={[0,.18,0]} rotation={[0,0,.38]}><torusGeometry args={[.613,.043,8,28,Math.PI-.76]} /><meshStandardMaterial color="#373831" roughness={.9} /></mesh>
         {[-1,1].map(sign=><group key={sign} position={[sign*.59,-.09,0]} rotation={[.02,sign*-.45,sign*.13]}>
             <Plate p={[0,.09,0]} s={[.05,.31,.08]} color="#b1b3a6" metal={.72} />
-            <mesh position={[0,-.13,0]} rotation={[0,0,Math.PI/2]}><cylinderGeometry args={[.239,.25,.12,28]} /><meshStandardMaterial color="#393c35" roughness={.65} /></mesh>
+            <mesh position={[0,-.13,0]} rotation={[0,0,-sign*Math.PI/2]}>
+                <latheGeometry args={[cupProfile,36]}/>
+                <meshStandardMaterial color="#393c35" map={finish.map} roughnessMap={finish.roughnessMap} roughness={.68} metalness={.34}/>
+            </mesh>
             <mesh position={[-sign*.073,-.13,.055]} scale={[.42,1,1]}><sphereGeometry args={[.25,22,14]} /><meshStandardMaterial map={foam} bumpMap={foam} bumpScale={.007} color="#eac3a4" roughness={.98} /></mesh>
         </group>)}
         <Cable pts={[[-.62,-.34,.02],[-.82,-.82,-.04],[-.51,-1.17,.09],[.01,-1.13,.60],[.54,-1.29,.61],[.24,-1.48,.75]]} color="#242820" radius={.019} />
     </group>;
 }
 
-// A tiny shared falloff texture gives broad contact occlusion even on low-end phones.
+const lead:XYZ[]=[[.84,-1.26,.29],[1.02,-1.25,.83],[1.67,-1.26,1.30],[1.89,-1.26,1.73],[1.25,-1.25,1.91],[.95,-1.26,1.50],[1.40,-1.26,1.26],[1.94,-1.26,1.55],[2.44,-1.26,1.72]];
+const tokens=[[-3.12,1.28,.133],[-3.365,1.23,.106],[-3.22,1.50,.095]];
+
+// The soft contact layer is fixed to the bench. Repaint only when the
+// cradles change position, and use a separate layer on top of the raised mat.
 function Grounding(){
-    const tex=useMemo(()=>{const c=document.createElement('canvas');c.width=128;c.height=128;
+    const small=useThree(s=>s.size.width<720);
+    const map=useMemo(()=>{
+        const c=document.createElement('canvas');c.width=1024;c.height=512;
+        const g=c.getContext('2d')!;
+        g.translate(512,256);g.scale(100,100);
+        function contact(x:number,z:number,w:number,d:number,angle=0){
+            g.save();g.translate(x,z);g.rotate(angle);g.scale(w,d);
+            const shade=g.createRadialGradient(0,0,.05,0,0,1);
+            shade.addColorStop(0,'rgba(7,9,10,.95)');shade.addColorStop(.55,'rgba(7,9,10,.68)');shade.addColorStop(1,'rgba(7,9,10,0)');
+            g.fillStyle=shade;g.fillRect(-1,-1,2,2);g.restore();
+        }
+        for(const sign of [-1,1]){
+            const k=small?.70:1;
+            contact(sign*(small?1.47:2.8),small?-.42:0,1.34*k,.49*k,sign*(small?.24:.14));
+        }
+        contact(-4.13,-1.32,.55,.39);
+        contact(2.61,1.72,.31,.095,.1);
+        for(const [x,z,r] of tokens) contact(x+.009,z+.009,r*1.32,r*1.32);
+        const curve=new CatmullRomCurve3(lead.map(v=>new Vector3(...v)));
+        g.beginPath();
+        for(const v of curve.getPoints(72)) g.lineTo(v.x+.02,v.z+.025);
+        g.lineWidth=.065;g.strokeStyle='rgba(5,9,10,.58)';g.shadowBlur=5;g.shadowColor='#060809';g.stroke();
+        const t=new CanvasTexture(c);t.anisotropy=4;return t;
+    },[small]);
+    const pad=useMemo(()=>{
+        const c=document.createElement('canvas');c.width=128;c.height=128;
         const g=c.getContext('2d')!, v=g.createRadialGradient(64,64,4,64,64,63);
-        v.addColorStop(0,'rgba(0,0,0,.95)');v.addColorStop(.33,'rgba(0,0,0,.75)');v.addColorStop(.70,'rgba(0,0,0,.27)');v.addColorStop(1,'rgba(0,0,0,0)');
-        g.fillStyle=v;g.fillRect(0,0,128,128);return new CanvasTexture(c);},[]);
-    useEffect(()=>()=>tex.dispose(),[tex]);
-    const small=useThree(s=>s.size.width<720), dx=small?1.47:2.8, k=small?.7:1, z=small?-.42:0;
-    return <>{[[.05,-1.282,.02,3.04,1.42,.78],[0,-1.28,.04,2.21,.70,.85],
-        [-dx,-1.293,z,2.7*k,.84*k,.89],[dx,-1.293,z,2.7*k,.84*k,.89],[-4.13,-1.298,-1.32,1.1,.76,.58],
-        [2.61,-1.299,1.72,.50,.14,.50]].map(([x,y,z,w,d,a],i)=>
-        <mesh key={i} position={[x,y,z]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[w,d]}/><meshBasicMaterial map={tex} transparent opacity={a} depthWrite={false} toneMapped={false}/></mesh>)}</>;
+        v.addColorStop(0,'rgba(0,0,0,1)');v.addColorStop(.55,'rgba(0,0,0,.71)');v.addColorStop(1,'rgba(0,0,0,0)');
+        g.fillStyle=v;g.fillRect(0,0,128,128);return new CanvasTexture(c);
+    },[]);
+    useEffect(()=>()=>map.dispose(),[map]);
+    useEffect(()=>()=>pad.dispose(),[pad]);
+    return <>
+        <mesh position={[0,-1.304,0]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[10.24,5.12]}/><meshBasicMaterial map={map} transparent depthWrite={false} toneMapped={false}/></mesh>
+        <mesh position={[.02,-1.285,.02]} rotation={[-Math.PI/2,0,-.31]}><planeGeometry args={[3.04,1.18]}/><meshBasicMaterial map={pad} transparent depthWrite={false} toneMapped={false}/></mesh>
+    </>;
+}
+
+function Tokens(){
+    const stamp=useMemo(()=>{
+        const c=document.createElement('canvas');c.width=c.height=128;
+        const g=c.getContext('2d')!;
+        g.fillStyle='#aaa';g.fillRect(0,0,128,128);
+        for(const r of [57,50,21]){
+            g.beginPath();g.arc(64,64,r,0,Math.PI*2);
+            g.lineWidth=5;g.strokeStyle=r===50?'#555':'#eee';g.stroke();
+        }
+        g.setLineDash([3,4]);g.lineWidth=4;g.strokeStyle='#666';
+        g.beginPath();g.arc(64,64,41,0,Math.PI*2);g.stroke();
+        return new CanvasTexture(c);
+    },[]);
+    useEffect(()=>()=>stamp.dispose(),[stamp]);
+    return <>{tokens.map(([x,z,rad],i)=><mesh key={i} position={[x,-1.294,z]}>
+        <cylinderGeometry args={[rad,rad,.027,32]} />
+        <meshStandardMaterial map={stamp} bumpMap={stamp} bumpScale={.006} color={i===1?'#aaa48c':'#ba884a'} metalness={.77} roughness={.43}/>
+    </mesh>)}</>;
 }
 function Desk() {
     return <>
@@ -178,8 +270,8 @@ function Desk() {
         {/* Honest scale cues in the foreground: transit stub, pocket change and jack. */}
         <Badge kind="ticket" p={[-1.86,-1.298,1.15]} size={[1.33,.45]} r={[-Math.PI/2,0,-.18]} />
         <Badge kind="card" p={[2.5,-1.297,1.05]} size={[1.21,.42]} r={[-Math.PI/2,0,.27]} />
-        {[[-3.12,1.28,.133],[-3.35,1.23,.106],[-3.19,1.45,.095]].map(([x,z,rad],i)=><mesh key={i} position={[x,-1.288,z]}><cylinderGeometry args={[rad,rad,.027,20]} /><meshStandardMaterial color={i===1?'#aaa48c':'#9b7848'} metalness={.7} roughness={.49} /></mesh>)}
-        <Cable pts={[[.84,-1.26,.29],[1.02,-1.25,.83],[1.67,-1.26,1.30],[1.89,-1.26,1.73],[1.25,-1.25,1.91],[.95,-1.26,1.50],[1.40,-1.26,1.26],[1.94,-1.26,1.55],[2.44,-1.26,1.72]]} color="#282b25" radius={.027}/>
+        <Tokens/>
+        <Cable pts={lead} color="#282b25" radius={.027}/>
         <group position={[2.61,-1.245,1.72]} rotation={[0,-.1,Math.PI/2]}>
             <mesh><cylinderGeometry args={[.052,.052,.25,12]} /><meshStandardMaterial color="#333731"/></mesh>
             <mesh position={[0,-.19,0]}><cylinderGeometry args={[.025,.025,.17,12]} /><meshStandardMaterial color="#c6a261" metalness={.85} roughness={.32}/></mesh>
@@ -238,9 +330,29 @@ function ViewportGlazing(){
         const g=c.getContext('2d')!;let seed=47017;
         const rand=()=>{seed=seed*16807%2147483647;return seed/2147483647;};
         // Only the perimeter catches the grazing sun. Never paint a grey veil across space.
-        const edge=g.createLinearGradient(0,300,0,384);
-        edge.addColorStop(0,'rgba(133,160,152,0)');edge.addColorStop(.83,'rgba(133,160,152,.033)');edge.addColorStop(1,'rgba(159,181,171,.16)');
+        const edge=g.createLinearGradient(0,292,0,374);
+        edge.addColorStop(0,'rgba(133,160,152,0)');edge.addColorStop(.79,'rgba(133,160,152,.048)');edge.addColorStop(1,'rgba(159,181,171,.21)');
         g.fillStyle=edge;g.fillRect(0,0,1024,384);
+        // Soft reflections of the reading strip and the amber beacon in the
+        // outboard panes. Keep the middle clear, including the phone crop.
+        for(const side of [0,1024]){
+            const rim=g.createLinearGradient(side,0,side===0?164:860,0);
+            rim.addColorStop(0,'rgba(161,191,202,.23)');
+            rim.addColorStop(.4,'rgba(119,157,175,.055)');
+            rim.addColorStop(1,'rgba(69,104,125,0)');
+            g.fillStyle=rim;g.fillRect(0,0,1024,384);
+        }
+        g.save();
+        g.translate(36,174);g.rotate(-.18);g.scale(1,.105);
+        const glint=g.createRadialGradient(0,0,0,0,0,126);
+        glint.addColorStop(0,'rgba(255,226,181,.10)');
+        glint.addColorStop(1,'rgba(255,226,181,0)');
+        g.fillStyle=glint;g.fillRect(-126,-126,252,252);
+        g.restore();
+        const amber=g.createRadialGradient(964,371,1,964,371,40);
+        amber.addColorStop(0,'rgba(255,147,59,.12)');
+        amber.addColorStop(1,'rgba(241,133,53,0)');
+        g.fillStyle=amber;g.fillRect(902,304,122,80);
         for(let i=0;i<410;i++){
             const x=rand()*1024,y=rand()*384, border=Math.min(y,384-y,x/2,(1024-x)/2);
             if(border>33 && rand()>.05)continue;
@@ -313,7 +425,7 @@ export function MilanoCabin() {
     const sky=useTexture(import.meta.env.BASE_URL+'milano/porthole.webp');
     sky.colorSpace=SRGBColorSpace;sky.anisotropy=4;
     return <group>
-        <mesh position={[portrait?2.07:1.26,1.62,-8]}><planeGeometry args={[25.7,12.85]} /><meshBasicMaterial map={sky} fog={false} toneMapped={false} side={DoubleSide}/></mesh>
+        <mesh position={[portrait?2.07:1.71,portrait?1.62:1.53,-8]}><planeGeometry args={[25.7,12.85]} /><meshBasicMaterial map={sky} fog={false} toneMapped={false} side={DoubleSide}/></mesh>
         <Bulkhead/>
         <Desk/>
     </group>;

@@ -14,9 +14,13 @@ function TapeDock({tape,index,compact}: {tape:Mixtape;index:number;compact:boole
     useCursor(over);
     useEffect(()=>{if(selected) setOver(false);},[selected]);
     const fraction = useRef(selected?0:1);
+    const lastSelection=useRef(selected);
     useFrame((frame,delta)=>{
         if(!cassette.current) return;
-        const f = fraction.current = MathUtils.damp(fraction.current,selected?0:1,11,Math.min(delta,.12));
+        // The first demand frame may include minutes spent idle.
+        const elapsed=selected===lastSelection.current ? Math.min(delta,.12) : 0;
+        lastSelection.current=selected;
+        const f = fraction.current = MathUtils.damp(fraction.current,selected?0:1,11,elapsed);
         if(Math.abs(f-(selected?0:1))>.001) frame.invalidate();
         cassette.current.visible = f>.018;
         cassette.current.scale.setScalar(f);

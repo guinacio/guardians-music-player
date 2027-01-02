@@ -54,7 +54,7 @@ function KeyLight() {
             last.current=now;
         }
     });
-    return <directionalLight ref={key} position={[-3.5,5.1,-1.9]} color="#fff0d4" intensity={2.15} castShadow
+    return <directionalLight ref={key} position={[-3.48,5.1,-2.24]} color="#ffead0" intensity={2.26} castShadow
         shadow-autoUpdate={false} shadow-mapSize={[1024,1024]} shadow-bias={-.0004} shadow-normalBias={.016}
         shadow-camera-left={-6} shadow-camera-right={6} shadow-camera-top={5} shadow-camera-bottom={-4}/>;
 }
@@ -80,10 +80,12 @@ export function Scene() {
         fallback={<span className="milano-scene-alternative">Milano listening room · use the player controls below.</span>}>
         <CrewSeat onReady={ready}/>
         <color attach="background" args={['#132325']}/>
-        <hemisphereLight args={['#ced8dd','#675147',.59]}/>
+        <hemisphereLight args={['#ced8dd','#594538',.46]}/>
         <KeyLight/>
-        <directionalLight position={[3.2,2.9,4.3]} color="#d2e0ec" intensity={1.55}/>
-        <pointLight position={[-1.65,1.75,3.25]} color="#ffe1bb" intensity={24} distance={8}/>
+        <directionalLight position={[3.2,2.9,4.3]} color="#c3ddf4" intensity={1.29}/>
+        <pointLight position={[-1.48,1.55,2.78]} color="#ffe0bf" intensity={24} distance={8}/>
+        {/* Reflected light from the sunlit limb falls off across the sill. */}
+        <pointLight position={[-2.12,1.47,-3.06]} color="#ffd49f" intensity={6.8} distance={5.8}/>
         <Environment files={import.meta.env.BASE_URL+'venice_sunset_1k.hdr'} environmentIntensity={.45}/>
         <MilanoCabin/>
         <PresentationControls snap config={{mass:.5,tension:175,friction:30}} rotation={[0,-.31,0]} polar={[-.08,.10]} azimuth={[-.48,.40]}>
