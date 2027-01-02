@@ -137,3 +137,38 @@ test('mixtape order edits move only within the selected side', async () => {
     assert.equal(moveOnSide(input,'a',-1), input);
     assert.equal(moveOnSide(input,'absent',1), input);
 });
+test('motor follows confirmed playback only; waiting, stop, source change, errors and eject clear it', () => {
+    state().replaceTracks('1', tracks);
+    state().play();
+    assert.equal(state().motorRunning, false);
+    state().setMotorRunning('/stale.wav', true);
+    assert.equal(state().motorRunning, false);
+    state().setMotorRunning('/a.wav', true);
+    assert.equal(state().motorRunning, true);
+    state().setMotorRunning('/a.wav', false); // buffering does not cancel requested play
+    assert.equal(state().isPlaying, true);
+    assert.equal(state().motorRunning, false);
+    state().setMotorRunning('/a.wav', true);
+    state().nextTrack();
+    assert.equal(state().motorRunning, false);
+    state().setMotorRunning('/a.wav', true);
+    assert.equal(state().motorRunning, false);
+    state().setMotorRunning('/b.wav', true);
+    state().finishTrack();
+    assert.equal(state().motorRunning, false);
+    state().setMotorRunning('/b.wav', true); // stale notification when stopped
+    assert.equal(state().motorRunning, false);
+    state().play(); state().setMotorRunning('/b.wav', true);
+    state().failPlayback('decoder error');
+    assert.equal(state().motorRunning, false);
+    state().play(); state().setMotorRunning('/b.wav', true);
+    state().eject();
+    assert.equal(state().motorRunning, false);
+});
+test('motor movement stays sub-degree and comes exactly to rest', async () => {
+    const { caseRock } = await import('../src/components/3d/transport/transportMotion.ts');
+    const phases = Array.from({length: 512}, (_, i) => i/16);
+    const peak = Math.max(...phases.map(t => Math.abs(caseRock(t, 1))));
+    assert.ok(peak > .001 && peak < .0024); // less than 0.14 degrees
+    for (const t of phases) assert.ok(caseRock(t, 0) === 0);
+});

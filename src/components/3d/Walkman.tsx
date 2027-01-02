@@ -5,6 +5,8 @@ import { Box3, Group, MathUtils, Mesh, Object3D, Vector3 } from 'three';
 import { type TapeSide, usePlayerStore } from '../../store/usePlayerStore';
 import { Action, separateTransport } from './PlayButton';
 import { TapeWheel } from './TapeWheel';
+import { OperationLamp } from './transport/OperationLamp';
+import { caseRock } from './transport/transportMotion';
 import { tapePaper } from './transport/tapePaper';
 
 const deckModel = import.meta.env.BASE_URL + 'walkman_tps-l2_sony.glb';
@@ -27,7 +29,7 @@ function rig(scene:Object3D) {
     [glass,cap].forEach(node=>node.traverse(n=>{n.userData.door=true}));
     const button = chassis.getObjectByName('Button_Button_0') as Mesh;
     const {keys,geometries}=separateTransport(button);
-    return {model, center,hinge,cassette,cassetteHome,keys,geometries};
+    return {model, chassis, center,hinge,cassette,cassetteHome,keys,geometries};
 }
 
 // The glTF tape keeps its own shell, magnetic ribbon and worn printed art.
@@ -55,7 +57,10 @@ export function Walkman() {
     const [over,setOver]=useState(false); useCursor(over);
     const animation=useRef({phase:'rest' as Phase, inserted:null as string|null, target:null as string|null, targetSide:'A' as TapeSide, turn:0, openness:0,lift:0});
     const pressed=useRef<Partial<Record<Action,number>>>({});
-    const reducedMotion=useMemo(()=>matchMedia('(prefers-reduced-motion: reduce)').matches,[]);
+    const motionPreference=useMemo(()=>matchMedia('(prefers-reduced-motion: reduce)'),[]);
+    const motor=useRef({phase:0, engagement:0});
+    const motorMount=useRef<Group>(null);
+
     const click=useCallback((event:ThreeEvent<MouseEvent>)=>{
         if(event.delta>5)return;
         const state=usePlayerStore.getState();
@@ -76,6 +81,7 @@ export function Walkman() {
             // timeout close the door on the next tape.
             if(a.phase==='rest'||a.phase==='close') a.phase='open';
         }
+        const reducedMotion=motionPreference.matches;
         if(reducedMotion){
             a.inserted=a.target; a.phase='rest'; a.openness=0;a.lift=0; a.turn=side==='A'?0:1;
         }else if(a.phase==='open'){
@@ -110,19 +116,26 @@ export function Walkman() {
         deck.cassette.position.y+=lift*108; deck.cassette.position.z+=lift*34;
         deck.cassette.rotation.z=-lift*.09;
         deck.cassette.rotation.y=Math.PI*smooth(a.turn);
+        const active=state.motorRunning && a.phase==='rest' && !!a.inserted;
+        const m=motor.current;
+        m.engagement=reducedMotion?0:MathUtils.damp(m.engagement,active?1:0,active?10:19,d);
+        if(m.engagement<.001 && !active){m.engagement=0;m.phase=0;}
+        else m.phase+=Math.min(dt,.2)*20;
+        if(motorMount.current) motorMount.current.rotation.z=caseRock(m.phase,m.engagement);
         for(const key of Object.keys(deck.keys) as Action[]) {
             const pulse=Math.max(0,(pressed.current[key]??0)-d*4.6);
             pressed.current[key]=pulse;
-            const latched=key==='play' && state.isPlaying ? .53:0;
+            const latched=key==='play' && state.motorRunning ? .53:0;
             const mesh=deck.keys[key]!;
             mesh.position.x=MathUtils.damp(mesh.position.x,-5.7*Math.max(latched,pulse),24,d);
         }
     });
-    return <group scale={.005}>
+    return <group ref={motorMount} name="Transport motor mount" scale={.005}>
         <group position={[-deck.center.x,-deck.center.y,-deck.center.z]}>
             <primitive object={deck.model} dispose={null} onClick={click}
                 onPointerMove={(e:ThreeEvent<PointerEvent>)=>setOver(Boolean(e.object.userData.transport || (e.object.userData.door && usePlayerStore.getState().currentMixtape)))}
                 onPointerOut={()=>setOver(false)}/>
+            {createPortal(<OperationLamp/>,deck.chassis)}
             {createPortal(<>
                 <CartridgeLabels/>
                 <TapeWheel position={[6.1,79.1,0]} supply driven scale={101}/>

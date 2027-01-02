@@ -20,9 +20,13 @@ export function AudioController() {
         // let a queued event from an outgoing source stop the next track.
         const sameResource = () => current() && audio.currentSrc === audio.src;
         const nativePlaying = () => {
-            if (!sameResource() || audio.paused || audio.ended) return;
+            if (!sameResource() || audio.paused || audio.ended || audio.seeking || audio.readyState < 3) return;
             audibleSource.current = audio.currentSrc;
             if (!state().isPlaying) state().play();
+            state().setMotorRunning(audio.currentSrc, true);
+        };
+        const transportWaiting = () => {
+            if (sameResource()) state().setMotorRunning(audio.currentSrc, false);
         };
         const nativePaused = () => {
             if (sameResource() && audibleSource.current === audio.currentSrc &&
@@ -33,7 +37,9 @@ export function AudioController() {
         audio.addEventListener('timeupdate', update);
         audio.addEventListener('loadedmetadata', update);
         audio.addEventListener('durationchange', update);
-        audio.addEventListener('play', nativePlaying);
+        audio.addEventListener('waiting', transportWaiting);
+        audio.addEventListener('seeking', transportWaiting);
+        audio.addEventListener('seeked', nativePlaying);
         audio.addEventListener('playing', nativePlaying);
         audio.addEventListener('pause', nativePaused);
         audio.addEventListener('ended', ended);
@@ -42,7 +48,9 @@ export function AudioController() {
             audio.removeEventListener('timeupdate', update);
             audio.removeEventListener('loadedmetadata', update);
             audio.removeEventListener('durationchange', update);
-            audio.removeEventListener('play', nativePlaying);
+            audio.removeEventListener('waiting', transportWaiting);
+            audio.removeEventListener('seeking', transportWaiting);
+            audio.removeEventListener('seeked', nativePlaying);
             audio.removeEventListener('playing', nativePlaying);
             audio.removeEventListener('pause', nativePaused);
             audio.removeEventListener('ended', ended);

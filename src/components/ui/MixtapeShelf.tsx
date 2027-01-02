@@ -27,7 +27,8 @@ export function MixtapeShelf({open,onClose,opener,library,selected,setSelected,s
     if(!tape)return null;
     const insert=()=>{ player.loadMixtape(tape);player.setSide(side);onClose(); };
     return <dialog ref={dialog} className="ml-box" aria-labelledby="ml-box-name"
-        onClose={()=>{onClose();opener.current?.focus({preventScroll:true});}}
+        onCancel={e=>{e.preventDefault();onClose();}}
+        onClose={()=>{if(!dialog.current?.open)opener.current?.focus({preventScroll:true});}}
         onClick={e=>{if(e.target===dialog.current){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose();}}}>
         <div className="ml-lid">
             <span className="ml-card-id">M / 02 &nbsp; • &nbsp; PERSONAL EFFECTS</span>

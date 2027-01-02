@@ -27,7 +27,9 @@ interface PlayerState {
     updateTape: (tape: Mixtape, insertIfEmpty?: boolean) => void;
 
     mixtapes: Mixtape[];
-    isPlaying: boolean;
+    isPlaying: boolean; // requested transport state
+    motorRunning: boolean; // confirmed by the current HTMLMediaElement resource
+    setMotorRunning: (source: string, running: boolean) => void;
     currentMixtape: Mixtape | null;
     currentTrack: Track | null;
     volume: number;
@@ -52,7 +54,7 @@ interface PlayerState {
     failPlayback: (message: string) => void;
 }
 
-const resetTransport = { currentTime: 0, duration: 0, seekRequest: null, error: null };
+const resetTransport = { motorRunning: false, currentTime: 0, duration: 0, seekRequest: null, error: null };
 const initialTapes: Mixtape[] = [
     { id: '1', title: 'Awesome Mix Vol. 1', color: '#e07a5f', tracks: [] },
     { id: '2', title: 'Awesome Mix Vol. 2', color: '#3d5a80', tracks: [] },
@@ -95,7 +97,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     ...resetTransport,
 
     play: () => { if (get().currentTrack) set({ isPlaying: true, error: null }); },
-    pause: () => set({ isPlaying: false }),
+    pause: () => set({ isPlaying: false, motorRunning: false }),
+    setMotorRunning: (source, running) => {
+        const s = get();
+        if (s.currentTrack?.url !== source || (running && !s.isPlaying) || s.motorRunning === running) return;
+        set({ motorRunning: running });
+    },
     togglePlay: () => get().isPlaying ? get().pause() : get().play(),
     setVolume: (volume) => set({ volume: Math.min(1, Math.max(0, finite(volume))) }),
     setProgress: (currentTime, duration) => {
@@ -177,5 +184,5 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         }
     },
 
-    failPlayback: (error) => set({ isPlaying: false, error })
+    failPlayback: (error) => set({ isPlaying: false, motorRunning: false, error })
 }));
